@@ -5,6 +5,7 @@ import (
 	"embed"
 
 	"github.com/egoist/mygo/i18n"
+	"golang.org/x/text/language"
 )
 
 //go:embed *.json
@@ -32,14 +33,24 @@ func English() bool { return i18n.Base(i18n.Locale()) == "en" }
 
 // Language is also used for Spotify's localized headings.
 func Language() string {
-	switch i18n.Base(i18n.Locale()) {
+	loc := i18n.Normalize(i18n.Locale())
+	switch i18n.Base(loc) {
 	case "en":
 		return "en"
 	case "it":
 		return "it"
+	case "zh":
+		if t, err := language.Parse(loc); err == nil {
+			if script, _ := t.Script(); script.String() == "Hant" {
+				return "zh-TW"
+			}
+		}
 	}
 	return "zh-CN"
 }
 
-// Chinese reports whether the selected interface is Chinese.
-func Chinese() bool { return Language() == "zh-CN" }
+// Chinese reports whether the selected interface is Chinese (Simplified or Traditional).
+func Chinese() bool {
+	lang := Language()
+	return lang == "zh-CN" || lang == "zh-TW"
+}

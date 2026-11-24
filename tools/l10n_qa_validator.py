@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+L10n QA Validator for Traditional Chinese (zh-TW / zh-Hant)
+針對臺灣繁體中文在地化成果的自動化品質驗證引擎，支援直接交叉比對語系 JSON 目錄。
+"""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Dict, List, Tuple
+
+
+DEFAULT_SOURCE = Path(__file__).resolve().parent.parent / "internal" / "l10n" / "zh-Hans.json"
+DEFAULT_TARGET = Path(__file__).resolve().parent.parent / "internal" / "l10n" / "zh-Hant.json"
+
+
+class L10nValidator:
+    def __init__(self, custom_blacklist: Dict[str, str] = None):
+        self.term_blacklist = custom_blacklist or {
+            "文件夾": "資料夾",
+            "默認": "預設",
+            "菜單": "選單",
+            "功能表": "選單",
+            "網絡": "網路",
+            "界面": "介面",
+            "服務器": "伺服器",
+            "服務端": "伺服器端",
+            "客戶端": "使用者端",
+            "用戶": "使用者",
+            "登錄": "登入",
+            "註銷": "登出 / 刪除帳號",
+            "退出": "登出 / 結束 / 離開",
+            "項目": "專案",
+            "支持": "支援",
+            "崩潰": "當機",
+            "閃退": "當機",
+            "鏈接": "連結",
+            "郵箱": "信箱 / 電子郵件",
+            "視頻": "影片",
+            "音頻": "音訊",
+            "內存": "記憶體",
+            "磁盤": "磁碟",
+            "硬盤": "硬碟",
+            "數據庫": "資料庫",
+            "設置": "設定",
+            "刷新": "重新整理",
+            "幫助文檔": "說明文件",
+            "保存": "儲存",
+            "打印機": "印表機",
+            "導出": "匯出",
+            "導入": "匯入",
+            "歌單": "播放清單",
+            "我喜歡的音樂": "已按讚的歌曲",
+            "播放隊列": "待播清單",
+            "佇列": "待播清單",
+            "播客": "Podcast",
+            "歌手": "藝人",
+            "關注": "追蹤 / 粉絲",
+            "循環": "重複播放",
+            "快捷鍵": "快速鍵",
+            "賬戶": "帳號",
+            "賬號": "帳號",
+            "帳戶": "帳號",
+            "設備": "裝置 / 音響",
+            "均衡器": "等化器",
+            "界麵": "介面 (簡轉繁一對多錯誤)",
+            "髮送": "發送 (簡轉繁一對多錯誤)",
+            "主乾": "主幹 (簡轉繁一對多錯誤)",
+            "復蓋": "覆蓋 (簡轉繁一對多錯誤)",
+            "日歷": "日曆 (簡轉繁一對多錯誤)",
+        }
+
+        self.printf_regex = re.compile(
+            r"%(?:\[[0-9]+\])?[-+ #0]*(?:[0-9]+)?(?:\.[0-9]+)?(?:\[[0-9]+\])?[a-zA-Z]"
+        )
+        self.placeholder_regexes = [
+            self.printf_regex.pattern,         # Go / C printf 格式: %s, %d, %w, %.1f, %+.1f, %[3]s
+            r"%\([a-zA-Z0-9_]+\)[a-zA-Z]",     # Python 字典格式: %(name)s
+            r"\{\{[a-zA-Z0-9_]+\}\}",          # Vue/Mustache 格式: {{name}}
+            r"\{[a-zA-Z0-9_]+\}",              # ICU / 大括號模板: {0}, {count}, {name}
+            r"<[^>]+>",                        # HTML/XML 標籤: <b>, </a>
+            r"\[.*?\]\(.*?\)",                 # Markdown 連結結構: [text](url)
+        ]
+        self.url_regex = re.compile(r"https?://[^\s、，。；：！？）」』]+")
+
+    def extract_placeholders(self, text: str) -> List[str]:
+        cleaned = text.replace("%%", "")
+        extracted = []
+        for reg in self.placeholder_regexes:
+            matches = re.findall(reg, cleaned)
+            extracted.extend(matches)
+        return sorted(extracted)
+
+    def _strip_for_text_checks(self, text: str) -> str:
+        cleaned = text.replace("%%", "")
+        for reg in self.placeholder_regexes:
+            cleaned = re.sub(reg, "", cleaned)
+        cleaned = self.url_regex.sub("", cleaned)
+        return cleaned
+
+    def validate_entry(self, key: str, source: str, target: str) -> List[Dict[str, str]]:
+        issues = []
+
+        if not target or not target.strip():
+            issues.append({"level": "CRITICAL", "type": "EmptyTranslation", "msg": "翻譯內容為空。"})
+            return issues
+
+        stripped_source = self._strip_for_text_checks(source)
+        if source.strip() == target.strip() and re.search(r"[a-zA-Z]{3,}", stripped_source):
+            if "_" not in stripped_source:
+                issues.append({"level": "WARNING", "type": "Untranslated", "msg": "譯文與原文完全相同，疑似遺漏翻譯。"})
+
+        src_ph = self.extract_placeholders(source)
+        tgt_ph = self.extract_placeholders(target)
+        if src_ph != tgt_ph:
+            missing = sorted(set(src_ph) - set(tgt_ph))
+            extra = sorted(set(tgt_ph) - set(src_ph))
+            detail = ""
+            if missing:
+                detail += f"遺漏: {missing} "
+            if extra:
+                detail += f"多餘: {extra} "
+            issues.append({"level": "CRITICAL", "type": "PlaceholderMismatch", "msg": f"佔位符不匹配。{detail}".strip()})
+
+        for term, suggestion in self.term_blacklist.items():
+            if term in target:
+                issues.append({
+                    "level": "ERROR",
+                    "type": "BlacklistedTerm",
+                    "msg": f"偵測到非標準／違規術語「{term}」，建議替換為「{suggestion}」。",
+                })
+
+        if re.search(r"代理(?!伺服器)", target):
+            issues.append({
+                "level": "ERROR",
+                "type": "BlacklistedTerm",
+                "msg": "偵測到單獨使用的「代理」，依專案術語表應使用「代理伺服器」。",
+            })
+
+        if re.search(r"[\u201c\u201d\u2018\u2019]", target):
+            issues.append({
+                "level": "ERROR",
+                "type": "InvalidQuotes",
+                "msg": "檢測到簡體／彎引號 “” 或 ‘’，依臺灣規範應使用角標引號「」或『』。",
+            })
+
+        if re.search(r"[\u4e00-\u9fa5][,?!;:]", target) or re.search(r"[,?!;:][\u4e00-\u9fa5]", target):
+            issues.append({
+                "level": "ERROR",
+                "type": "HalfWidthPunctuation",
+                "msg": "中文字元旁包含半形標點符號（, ? ! ; :），應使用全形標點。",
+            })
+
+        if "..." in target or "。。。" in target or re.search(r"(?<!\u2026)\u2026(?!\u2026)", target):
+            issues.append({
+                "level": "ERROR",
+                "type": "InvalidEllipsis",
+                "msg": "發現非標準省略號，應改用正體中文標準雙全形省略號「……」。",
+            })
+
+        pangu_text = self._strip_for_text_checks(target)
+        if re.search(r"[\u4e00-\u9fa5][a-zA-Z0-9]", pangu_text) or re.search(r"[a-zA-Z0-9][\u4e00-\u9fa5]", pangu_text):
+            issues.append({
+                "level": "ERROR",
+                "type": "PanguSpacingMissing",
+                "msg": "中文字元與英文字母／半形數字之間缺少空格（盤古之白規範）。",
+            })
+
+        return issues
+
+    def validate_catalogs(self, source: Dict[str, str], target: Dict[str, str]) -> List[Tuple[str, Dict[str, str]]]:
+        findings: List[Tuple[str, Dict[str, str]]] = []
+        for key, src_val in source.items():
+            if key.startswith("@"):
+                continue
+            if key not in target:
+                findings.append((key, {"level": "CRITICAL", "type": "MissingKey", "msg": "目標語系目錄遺漏此條目。"}))
+                continue
+            for issue in self.validate_entry(key, src_val, target[key]):
+                findings.append((key, issue))
+
+        for key in target:
+            if key.startswith("@"):
+                continue
+            if key not in source:
+                findings.append((key, {"level": "ERROR", "type": "ExtraKey", "msg": "目標語系目錄包含來源目錄不存在的條目。"}))
+
+        return findings
+
+
+def validate_files(source_path: Path, target_path: Path, validator: L10nValidator = None) -> List[Tuple[str, Dict[str, str]]]:
+    validator = validator or L10nValidator()
+    with source_path.open("r", encoding="utf-8") as f:
+        source = json.load(f)
+    with target_path.open("r", encoding="utf-8") as f:
+        target = json.load(f)
+    return validator.validate_catalogs(source, target)
+
+
+def main(argv: List[str] = None) -> int:
+    parser = argparse.ArgumentParser(description="Validate Traditional Chinese (zh-Hant) localization catalog.")
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="Path to source catalog JSON (zh-Hans.json)")
+    parser.add_argument("--target", type=Path, default=DEFAULT_TARGET, help="Path to target catalog JSON (zh-Hant.json)")
+    args = parser.parse_args(argv)
+
+    findings = validate_files(args.source, args.target)
+    if findings:
+        for key, issue in findings:
+            print(f"[{issue['level']}] {key} ({issue['type']}): {issue['msg']}")
+        print(f"\nFound {len(findings)} issue(s) between {args.source} and {args.target}.", file=sys.stderr)
+        return 1
+
+    print(f"OK: {args.target} passed all L10n QA checks against {args.source}.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

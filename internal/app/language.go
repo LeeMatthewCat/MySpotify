@@ -11,9 +11,29 @@ import (
 
 var setLocale = mygo.App.SetLocale
 
+var languageOptions = []struct {
+	tag   string
+	label string
+}{
+	{"", ""},
+	{"zh-Hans", "简体中文"},
+	{"zh-Hant", "繁體中文"},
+	{"en", "English"},
+	{"it", "Italiano"},
+}
+
+func supportedLanguage(tag string) bool {
+	for _, opt := range languageOptions {
+		if opt.tag == tag {
+			return true
+		}
+	}
+	return false
+}
+
 // chooseLanguage keeps the choice, while MyGo saves and applies its locale.
 func (a *app) chooseLanguage(tag string) {
-	if tag != "" && tag != "zh-Hans" && tag != "en" && tag != "it" {
+	if !supportedLanguage(tag) {
 		return
 	}
 	a.settings.Language = tag
@@ -33,6 +53,9 @@ func (a *app) languageChanged() {
 		a.notch.win.SetTitle(appName + " · " + l10n.T("迷你播放器"))
 	}
 	a.reloadLocalizedPages()
+	if a.pl != nil {
+		a.pl.ReloadLyrics()
+	}
 	a.redraw()
 }
 
