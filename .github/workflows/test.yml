@@ -22,9 +22,10 @@ jobs:
           go-version-file: go.mod
 
       - name: Run unit tests with coverage
+        shell: bash
         env:
           CGO_ENABLED: "0"
-        run: go test -coverprofile=coverage.out -covermode=atomic ./internal/...
+        run: go test "-coverprofile=coverage.out" -covermode=atomic ./internal/...
 
       - name: Upload coverage to Codecov
         if: matrix.os == 'ubuntu-latest'
