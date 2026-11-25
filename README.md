@@ -10,9 +10,9 @@ A native interface, lyrics that scroll, music videos and video podcasts. Free ac
 
 **English** · [简体中文](README.zh-CN.md) · [Italiano](README.it.md)
 
-[![Test](https://github.com/margbug01/MySpotify/actions/workflows/test.yml/badge.svg)](https://github.com/margbug01/MySpotify/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/margbug01/MySpotify?style=flat-square&label=latest&color=ef3b45)](https://github.com/margbug01/MySpotify/releases/latest) ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3a6ea5?style=flat-square) ![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-555555?style=flat-square) ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c2410c?style=flat-square)
+[![Test](https://github.com/margbug01/MySpotify/actions/workflows/test.yml/badge.svg)](https://github.com/margbug01/MySpotify/actions/workflows/test.yml) ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3a6ea5?style=flat-square) ![macOS Apple silicon](https://img.shields.io/badge/macOS-Apple%20silicon-555555?style=flat-square) ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c2410c?style=flat-square)
 
-**[Download the latest release](https://github.com/margbug01/MySpotify/releases/latest)** · [Website](https://margbug01.github.io/MySpotify/en.html) · [Install](#get-started) · [FAQ](#faq)
+**[Build from source](DEVELOPMENT.en.md#build-from-source)** · [Website](https://margbug01.github.io/MySpotify/en.html) · [Install](#get-started) · [FAQ](#faq)
 
 <img src="docs/screenshots/en/hero.webp" width="860" alt="The home page, in light and dark themes">
 
@@ -79,7 +79,7 @@ Experimental Linux `.deb` / `.tar.gz` builds are available. On amd64, Qt WebEngi
 
 ### Windows
 
-1. Download `MySpotify-<version>-windows-amd64.zip` from [Releases](https://github.com/margbug01/MySpotify/releases/latest), unzip it anywhere and double-click `MySpotify.exe`.
+1. Obtain `MySpotify-<version>-windows-amd64.zip` from the repository's GitHub Releases tab (or [build it yourself](DEVELOPMENT.en.md#build-from-source)), unzip it anywhere and double-click `MySpotify.exe`.
 2. The exe isn't code-signed, so "Windows protected your PC" may appear the first time: click More info › Run anyway. If you'd rather check, compare the sha256 in the release, or [build it yourself](DEVELOPMENT.en.md#build-from-source).
 3. It needs Windows 10 or 11 and the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (included in Windows 11, and already on most Windows 10 machines).
 

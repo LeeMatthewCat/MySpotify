@@ -10,9 +10,9 @@
 
 [English](README.md) · **简体中文** · [Italiano](README.it.md)
 
-[![Test](https://github.com/margbug01/MySpotify/actions/workflows/test.yml/badge.svg)](https://github.com/margbug01/MySpotify/actions/workflows/test.yml) [![最新版本](https://img.shields.io/github/v/release/margbug01/MySpotify?style=flat-square&label=%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC&color=ef3b45)](https://github.com/margbug01/MySpotify/releases/latest) ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3a6ea5?style=flat-square) ![macOS Apple 芯片](https://img.shields.io/badge/macOS-Apple%20%E8%8A%AF%E7%89%87-555555?style=flat-square) ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c2410c?style=flat-square)
+[![Test](https://github.com/margbug01/MySpotify/actions/workflows/test.yml/badge.svg)](https://github.com/margbug01/MySpotify/actions/workflows/test.yml) ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-3a6ea5?style=flat-square) ![macOS Apple 芯片](https://img.shields.io/badge/macOS-Apple%20%E8%8A%AF%E7%89%87-555555?style=flat-square) ![AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-c2410c?style=flat-square)
 
-**[下载最新版](https://github.com/margbug01/MySpotify/releases/latest)** · [官网](https://margbug01.github.io/MySpotify/) · [安装步骤](#开始使用) · [常见问题](#常见问题)
+**[从源码构建](DEVELOPMENT.md#从源码构建)** · [官网](https://margbug01.github.io/MySpotify/) · [安装步骤](#开始使用) · [常见问题](#常见问题)
 
 <img src="docs/screenshots/hero.webp" width="860" alt="首页，浅色和深色">
 
@@ -78,7 +78,7 @@ v0.4.17 起支持简体中文和英语，v0.4.23 起加入意大利语，现亦�
 
 ### Windows
 
-1. 到 [Releases](https://github.com/margbug01/MySpotify/releases/latest) 下载 `MySpotify-<版本>-windows-amd64.zip`，解压到任意文件夹，双击 `MySpotify.exe`。
+1. 从本仓库的 GitHub Releases 页面获取 `MySpotify-<版本>-windows-amd64.zip`（或按[开发说明](DEVELOPMENT.md#从源码构建)自行编译），解压到任意文件夹，双击 `MySpotify.exe`。
 2. exe 没有代码签名，第一次打开 Windows 可能弹「Windows 已保护你的电脑」：点「更多信息 › 仍要运行」。不放心可以对一下 Release 里写的 sha256，或者按[开发说明](DEVELOPMENT.md#从源码构建)自己编。
 3. 需要 Windows 10 或 11，以及 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)（Windows 11 自带，Windows 10 大多也已经装了）。
 
