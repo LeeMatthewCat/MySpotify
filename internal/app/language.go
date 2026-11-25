@@ -93,7 +93,7 @@ func (a *app) reloadLocalizedPages() {
 }
 
 func shortDate(day time.Time, year bool) string {
-	if l10n.Language() == "it" {
+	if l10n.Language() == l10n.LangIT {
 		if year {
 			return fmt.Sprintf("%d/%d/%d", day.Day(), day.Month(), day.Year())
 		}
@@ -112,7 +112,7 @@ func shortDate(day time.Time, year bool) string {
 }
 
 func dailyMonth(day time.Time) string {
-	if l10n.Language() == "it" {
+	if l10n.Language() == l10n.LangIT {
 		return fmt.Sprintf("%s · %s", [...]string{"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"}[day.Month()-1], weekday(day))
 	}
 	if l10n.English() {
@@ -122,7 +122,7 @@ func dailyMonth(day time.Time) string {
 }
 
 func dailyDate(day time.Time) string {
-	if l10n.Language() == "it" {
+	if l10n.Language() == l10n.LangIT {
 		return fmt.Sprintf("%s %d/%d", weekday(day), day.Day(), day.Month())
 	}
 	if l10n.English() {

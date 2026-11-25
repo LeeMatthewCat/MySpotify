@@ -34,7 +34,7 @@ var SimplifyLyrics = true
 // foreign-language lyrics with NetEase's Chinese translation (converted to
 // Traditional characters when the effective interface language is zh-TW).
 func localize(track spotify.Track, lines []lyrics.Line, translated func(spotify.Track) (string, string, error)) []lyrics.Line {
-	zhTW := l10n.Language() == "zh-TW"
+	zhTW := l10n.Language() == l10n.LangZHTW
 	if lyrics.Chinese(lines) {
 		if zhTW {
 			lyrics.ToTraditional(lines)

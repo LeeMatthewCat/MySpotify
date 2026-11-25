@@ -3,9 +3,11 @@ package l10n
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -137,10 +139,51 @@ func hasLoneEllipsis(target string) bool {
 	return false
 }
 
+var loadStrictSimplifiedChars = sync.OnceValue(func() map[rune]rune {
+	data, err := os.ReadFile("../lyrics/STCharacters.txt")
+	if err != nil {
+		panic(err)
+	}
+	m := make(map[rune]rune)
+	for _, rawLine := range strings.Split(string(data), "\n") {
+		line := strings.TrimRight(rawLine, "\r")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		kr := []rune(k)
+		cands := strings.Fields(v)
+		if len(kr) == 1 && len(cands) > 0 && !slices.Contains(cands, k) {
+			if vr := []rune(cands[0]); len(vr) > 0 {
+				m[kr[0]] = vr[0]
+			}
+		}
+	}
+	return m
+})
+
+type simplifiedPair struct {
+	simp rune
+	trad rune
+}
+
 func validateZhHantEntry(key, source, target string) []qaViolation {
 	var out []qaViolation
 	if strings.TrimSpace(target) == "" {
 		return []qaViolation{{rule: "EmptyTranslation", msg: "translation is empty"}}
+	}
+
+	strictSimp := loadStrictSimplifiedChars()
+	var simp []simplifiedPair
+	seenSimp := make(map[rune]bool)
+	for _, r := range target {
+		if trad, ok := strictSimp[r]; ok && !seenSimp[r] {
+			seenSimp[r] = true
+			simp = append(simp, simplifiedPair{simp: r, trad: trad})
+		}
 	}
 
 	srcPH := extractPlaceholders(source)
@@ -154,12 +197,23 @@ func validateZhHantEntry(key, source, target string) []qaViolation {
 
 	if strings.TrimSpace(source) == strings.TrimSpace(target) {
 		stripped := stripForTextChecks(source)
-		if reASCIIWord.MatchString(stripped) && !strings.Contains(stripped, "_") {
+		if (reASCIIWord.MatchString(stripped) && !strings.Contains(stripped, "_")) || len(simp) > 0 {
 			out = append(out, qaViolation{
 				rule: "Untranslated",
-				msg:  "target equals source with untranslated ASCII text",
+				msg:  "target equals source with untranslated text",
 			})
 		}
+	}
+
+	if len(simp) > 0 {
+		parts := make([]string, 0, len(simp))
+		for _, p := range simp {
+			parts = append(parts, fmt.Sprintf("%c->%c", p.simp, p.trad))
+		}
+		out = append(out, qaViolation{
+			rule: "SimplifiedCharacter",
+			msg:  fmt.Sprintf("contains simplified characters: %s", strings.Join(parts, ", ")),
+		})
 	}
 
 	for _, item := range zhHantBlacklist {
@@ -250,40 +304,46 @@ func TestZhHantCatalogQA(t *testing.T) {
 // QA rules catch blacklisted terms, curly quotes, half-width punctuation, non-standard ellipses, missing Pangu spaces, and bad placeholders without false-alarming on URLs, brands, or protocols.
 func TestZhHantQARules(t *testing.T) {
 	negativeCases := []struct {
-		name     string
-		source   string
-		target   string
-		wantRule string
+		name      string
+		source    string
+		target    string
+		wantRules []string
 	}{
-		{"empty", "关闭", "   ", "EmptyTranslation"},
-		{"untranslated", "Check for updates", "Check for updates", "Untranslated"},
-		{"placeholder-printf", "已用 %.1f GB", "已使用 %d GB", "PlaceholderMismatch"},
-		{"placeholder-icu", "{count} 首", "{n} 首", "PlaceholderMismatch"},
-		{"blacklist-default", "默认", "默認設定", "BlacklistedTerm"},
-		{"blacklist-playlist", "歌单", "我的歌單", "BlacklistedTerm"},
-		{"blacklist-queue", "播放队列", "佇列", "BlacklistedTerm"},
-		{"blacklist-proxy-bare", "代理", "系統代理", "BlacklistedTerm"},
-		{"blacklist-opencc", "界面", "使用者界麵", "BlacklistedTerm"},
-		{"curly-quotes", "已添加", "已加入“已按讚的歌曲”", "InvalidQuotes"},
-		{"half-width-comma", "你好，世界", "你好, 世界", "HalfWidthPunctuation"},
-		{"half-width-colon", "来源：", "來源:", "HalfWidthPunctuation"},
-		{"ascii-ellipsis", "正在加载…", "正在載入...", "InvalidEllipsis"},
-		{"lone-ellipsis", "正在加载…", "正在載入…", "InvalidEllipsis"},
-		{"pangu-missing-word", "打开 Spotify", "開啟Spotify", "PanguSpacingMissing"},
-		{"pangu-missing-num", "共 5 首", "共5首", "PanguSpacingMissing"},
+		{"empty", "关闭", "   ", []string{"EmptyTranslation"}},
+		{"untranslated", "Check for updates", "Check for updates", []string{"Untranslated"}},
+		{"untranslated-simp-close", "关闭", "关闭", []string{"Untranslated", "SimplifiedCharacter"}},
+		{"untranslated-simp-default", "默认", "默认", []string{"Untranslated", "SimplifiedCharacter"}},
+		{"mixed-simplified", "默认设置", "預設设置", []string{"SimplifiedCharacter"}},
+		{"placeholder-printf", "已用 %.1f GB", "已使用 %d GB", []string{"PlaceholderMismatch"}},
+		{"placeholder-icu", "{count} 首", "{n} 首", []string{"PlaceholderMismatch"}},
+		{"blacklist-default", "默认", "默認設定", []string{"BlacklistedTerm"}},
+		{"blacklist-cache", "缓存", "緩存空間", []string{"BlacklistedTerm"}},
+		{"blacklist-playlist", "歌单", "我的歌單", []string{"BlacklistedTerm"}},
+		{"blacklist-queue", "播放队列", "佇列", []string{"BlacklistedTerm"}},
+		{"blacklist-proxy-bare", "代理", "系統代理", []string{"BlacklistedTerm"}},
+		{"blacklist-opencc", "界面", "使用者界麵", []string{"BlacklistedTerm"}},
+		{"curly-quotes", "已添加", "已加入“已按讚的歌曲”", []string{"InvalidQuotes"}},
+		{"half-width-comma", "你好，世界", "你好, 世界", []string{"HalfWidthPunctuation"}},
+		{"half-width-colon", "来源：", "來源:", []string{"HalfWidthPunctuation"}},
+		{"ascii-ellipsis", "正在加载…", "正在載入...", []string{"InvalidEllipsis"}},
+		{"lone-ellipsis", "正在加载…", "正在載入…", []string{"InvalidEllipsis"}},
+		{"pangu-missing-word", "打开 Spotify", "開啟Spotify", []string{"PanguSpacingMissing"}},
+		{"pangu-missing-num", "共 5 首", "共5首", []string{"PanguSpacingMissing"}},
 	}
 	for _, tc := range negativeCases {
 		t.Run("reject/"+tc.name, func(t *testing.T) {
 			violations := validateZhHantEntry(tc.name, tc.source, tc.target)
-			found := false
-			for _, v := range violations {
-				if v.rule == tc.wantRule {
-					found = true
-					break
+			for _, wantRule := range tc.wantRules {
+				found := false
+				for _, v := range violations {
+					if v.rule == wantRule {
+						found = true
+						break
+					}
 				}
-			}
-			if !found {
-				t.Errorf("validateZhHantEntry(%q, %q) = %+v, want rule %q", tc.source, tc.target, violations, tc.wantRule)
+				if !found {
+					t.Errorf("validateZhHantEntry(%q, %q) = %+v, want rule %q", tc.source, tc.target, violations, wantRule)
+				}
 			}
 		})
 	}
@@ -303,6 +363,8 @@ func TestZhHantQARules(t *testing.T) {
 		{"compact-units", "%.1f亿", "%.1f億"},
 		{"corner-quotes-ellipsis", "正在删除…", "確定要刪除「最愛」嗎……"},
 		{"parenthesized-bitrate", "高音质 (256k)", "高音質 (256k)"},
+		{"identical-play", "播放", "播放"},
+		{"identical-saved", "已收藏", "已收藏"},
 	}
 	for _, tc := range positiveCases {
 		t.Run("accept/"+tc.name, func(t *testing.T) {

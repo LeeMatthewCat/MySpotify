@@ -31,26 +31,34 @@ func Count(key string, n int) string {
 // English reports whether the selected interface is English.
 func English() bool { return i18n.Base(i18n.Locale()) == "en" }
 
+// Canonical interface language tags returned by Language.
+const (
+	LangZHCN = "zh-CN"
+	LangZHTW = "zh-TW"
+	LangEN   = "en"
+	LangIT   = "it"
+)
+
 // Language is also used for Spotify's localized headings.
 func Language() string {
 	loc := i18n.Normalize(i18n.Locale())
 	switch i18n.Base(loc) {
 	case "en":
-		return "en"
+		return LangEN
 	case "it":
-		return "it"
+		return LangIT
 	case "zh":
 		if t, err := language.Parse(loc); err == nil {
 			if script, _ := t.Script(); script.String() == "Hant" {
-				return "zh-TW"
+				return LangZHTW
 			}
 		}
 	}
-	return "zh-CN"
+	return LangZHCN
 }
 
 // Chinese reports whether the selected interface is Chinese (Simplified or Traditional).
 func Chinese() bool {
 	lang := Language()
-	return lang == "zh-CN" || lang == "zh-TW"
+	return lang == LangZHCN || lang == LangZHTW
 }

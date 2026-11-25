@@ -22,28 +22,8 @@ type s2tDict struct {
 	maxLenByFirst map[rune]int
 }
 
-var loadS2T = sync.OnceValue(func() *s2tDict {
-	d := &s2tDict{
-		chars:         make(map[rune]rune, 4096),
-		phrases:       make(map[string][]rune, 50000),
-		maxLenByFirst: make(map[rune]int, 16384),
-	}
-	for _, line := range strings.Split(stCharacters, "\n") {
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(line, "\t")
-		if !ok {
-			continue
-		}
-		to := strings.Fields(v)
-		if kr := []rune(k); len(kr) == 1 && len(to) > 0 {
-			if vr := []rune(to[0]); len(vr) == 1 {
-				d.chars[kr[0]] = vr[0]
-			}
-		}
-	}
-	for _, line := range strings.Split(stPhrases, "\n") {
+func parseOpenCC(table string, yield func(from, firstTo string)) {
+	for _, line := range strings.Split(table, "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -55,16 +35,34 @@ var loadS2T = sync.OnceValue(func() *s2tDict {
 		if len(to) == 0 {
 			continue
 		}
+		yield(k, to[0])
+	}
+}
+
+var loadS2T = sync.OnceValue(func() *s2tDict {
+	d := &s2tDict{
+		chars:         make(map[rune]rune, 4096),
+		phrases:       make(map[string][]rune, 50000),
+		maxLenByFirst: make(map[rune]int, 16384),
+	}
+	parseOpenCC(stCharacters, func(k, firstTo string) {
+		if kr := []rune(k); len(kr) == 1 {
+			if vr := []rune(firstTo); len(vr) == 1 {
+				d.chars[kr[0]] = vr[0]
+			}
+		}
+	})
+	parseOpenCC(stPhrases, func(k, firstTo string) {
 		n := utf8.RuneCountInString(k)
 		if n < 2 {
-			continue
+			return
 		}
-		d.phrases[k] = []rune(to[0])
+		d.phrases[k] = []rune(firstTo)
 		first, _ := utf8.DecodeRuneInString(k)
 		if n > d.maxLenByFirst[first] {
 			d.maxLenByFirst[first] = n
 		}
-	}
+	})
 	return d
 })
 

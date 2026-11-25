@@ -25,6 +25,10 @@ class TestL10nValidator(unittest.TestCase):
             ("printf_mismatch", "已用 %.1f GB", "已使用 %d GB", "PlaceholderMismatch"),
             ("icu_mismatch", "{count} 首", "{n} 首", "PlaceholderMismatch"),
             ("blacklist", "默认", "默認", "BlacklistedTerm"),
+            ("blacklist_cache", "缓存", "緩存空間", "BlacklistedTerm"),
+            ("untranslated_simp_close", "关闭", "关闭", ("Untranslated", "SimplifiedCharacter")),
+            ("untranslated_simp_default", "默认", "默认", ("Untranslated", "SimplifiedCharacter")),
+            ("mixed_simp", "默认设置", "預設设置", "SimplifiedCharacter"),
             ("bare_proxy", "代理", "系統代理", "BlacklistedTerm"),
             ("curly_quotes", "删除", "刪除“歌單”", "InvalidQuotes"),
             ("half_punct", "你好，世界", "你好, 世界", "HalfWidthPunctuation"),
@@ -32,11 +36,13 @@ class TestL10nValidator(unittest.TestCase):
             ("ellipsis_lone", "加载中…", "載入中…", "InvalidEllipsis"),
             ("pangu_missing", "打开 Spotify", "開啟Spotify", "PanguSpacingMissing"),
         ]
-        for key, src, tgt, expected_type in cases:
+        for key, src, tgt, expected in cases:
+            expected_types = (expected,) if isinstance(expected, str) else expected
             with self.subTest(key=key):
                 issues = self.validator.validate_entry(key, src, tgt)
                 types = [i["type"] for i in issues]
-                self.assertIn(expected_type, types, f"{key}: got {issues}")
+                for expected_type in expected_types:
+                    self.assertIn(expected_type, types, f"{key}: got {issues}")
 
     def test_accepts_valid_strings_with_urls_brands_and_formats(self):
         cases = [
@@ -46,6 +52,8 @@ class TestL10nValidator(unittest.TestCase):
             ("percent", "%d%%，装好会自己重新打开", "%d%%，安裝完成後會自動重新啟動"),
             ("icu", "{count} 首", "{count} 首"),
             ("units", "%.1f亿", "%.1f億"),
+            ("identical_play", "播放", "播放"),
+            ("identical_saved", "已收藏", "已收藏"),
         ]
         for key, src, tgt in cases:
             with self.subTest(key=key):

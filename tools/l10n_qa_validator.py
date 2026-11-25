@@ -16,10 +16,32 @@ from typing import Dict, List, Tuple
 
 DEFAULT_SOURCE = Path(__file__).resolve().parent.parent / "internal" / "l10n" / "zh-Hans.json"
 DEFAULT_TARGET = Path(__file__).resolve().parent.parent / "internal" / "l10n" / "zh-Hant.json"
+DEFAULT_ST_CHARACTERS = Path(__file__).resolve().parent.parent / "internal" / "lyrics" / "STCharacters.txt"
+
+
+def load_strict_simplified_chars(path: Path = DEFAULT_ST_CHARACTERS) -> Dict[str, str]:
+    mapping: Dict[str, str] = {}
+    with path.open("r", encoding="utf-8") as f:
+        for raw in f:
+            line = raw.rstrip("\r\n")
+            if not line or line.startswith("#") or "\t" not in line:
+                continue
+            k, v = line.split("\t", 1)
+            candidates = v.split()
+            if len(k) == 1 and candidates and k not in candidates:
+                mapping[k] = candidates[0]
+    return mapping
 
 
 class L10nValidator:
-    def __init__(self, custom_blacklist: Dict[str, str] = None):
+    def __init__(
+        self,
+        custom_blacklist: Dict[str, str] = None,
+        strict_simplified: Dict[str, str] = None,
+    ):
+        self.strict_simplified = (
+            strict_simplified if strict_simplified is not None else load_strict_simplified_chars()
+        )
         self.term_blacklist = custom_blacklist or {
             "文件夾": "資料夾",
             "默認": "預設",
@@ -43,6 +65,7 @@ class L10nValidator:
             "視頻": "影片",
             "音頻": "音訊",
             "內存": "記憶體",
+            "緩存": "快取",
             "磁盤": "磁碟",
             "硬盤": "硬碟",
             "數據庫": "資料庫",
@@ -109,10 +132,31 @@ class L10nValidator:
             issues.append({"level": "CRITICAL", "type": "EmptyTranslation", "msg": "翻譯內容為空。"})
             return issues
 
+        simp_chars: List[Tuple[str, str]] = []
+        seen_simp = set()
+        for ch in target:
+            if ch in self.strict_simplified and ch not in seen_simp:
+                seen_simp.add(ch)
+                simp_chars.append((ch, self.strict_simplified[ch]))
+
         stripped_source = self._strip_for_text_checks(source)
-        if source.strip() == target.strip() and re.search(r"[a-zA-Z]{3,}", stripped_source):
-            if "_" not in stripped_source:
-                issues.append({"level": "WARNING", "type": "Untranslated", "msg": "譯文與原文完全相同，疑似遺漏翻譯。"})
+        if source.strip() == target.strip() and (
+            (re.search(r"[a-zA-Z]{3,}", stripped_source) and "_" not in stripped_source)
+            or bool(simp_chars)
+        ):
+            issues.append({
+                "level": "ERROR" if simp_chars else "WARNING",
+                "type": "Untranslated",
+                "msg": "譯文與原文完全相同，疑似遺漏翻譯。",
+            })
+
+        if simp_chars:
+            details = "、".join(f"「{ch}」→「{trad}」" for ch, trad in simp_chars)
+            issues.append({
+                "level": "ERROR",
+                "type": "SimplifiedCharacter",
+                "msg": f"偵測到殘留簡體字元：{details}。",
+            })
 
         src_ph = self.extract_placeholders(source)
         tgt_ph = self.extract_placeholders(target)

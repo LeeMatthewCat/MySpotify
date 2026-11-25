@@ -362,6 +362,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		lo, hi = rows.span(shown-view, shown+2*view)
 	}
 	var active ui.Element
+	var shift float32
 	// The lines, held back by how far the glide to the line sung has still
 	// to go (lyricGlide).
 	scroll.Children(func() {
@@ -420,7 +421,9 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 					active = line
 				}
 				if rows != nil {
-					rows.measure(i, line)
+					if d := rows.measure(i, line); i < cur && math.Abs(float64(d)) > 0.01 {
+						shift += d
+					}
 				}
 			}
 			if hi < len(lines) {
@@ -449,6 +452,19 @@ func (a *app) lyricsPane(c *ui.Context, tr *spotify.Track, h float32) {
 		}
 		a.lyricAt = cur
 		a.lyricGlide.to(c, &a.lyricScroll, min(max(0, target), a.lyricScroll.MaxY))
+	} else if rows != nil && shift != 0 && cur >= 0 && box.H > 0 && (a.lyricGlide.pending || a.lyricScroll.Y == a.lyricGlide.set) {
+		// Lines above cur measured taller or shorter than guessed: keep cur
+		// a third of the way down unless the listener scrolled away.
+		want := max(0, rows.top(cur)-box.H*0.3)
+		if a.lyricScroll.MaxY > 0 {
+			want = min(want, a.lyricScroll.MaxY+max(0, shift))
+		}
+		if a.lyricGlide.pending {
+			a.lyricGlide.target = want
+		} else {
+			a.lyricScroll.Y, a.lyricGlide.set = want, want
+		}
+		c.AnimationFrame()
 	}
 }
 
@@ -534,11 +550,15 @@ func (r *lyricRows) span(from, to float32) (lo, hi int) {
 	return min(lo, hi), hi
 }
 
-// measure notes how tall line i, built as e, was laid out.
-func (r *lyricRows) measure(i int, e ui.Element) {
+// measure notes how tall line i, built as e, was laid out, returning
+// how much its height changed from what top() previously used.
+func (r *lyricRows) measure(i int, e ui.Element) float32 {
 	if b := e.LayoutBounds(); b.H > 0 {
+		old := r.height(i)
 		r.h[i] = b.H
+		return b.H - old
 	}
+	return 0
 }
 
 // lyricGlide scrolls the lyrics to the line sung, as a critically damped
