@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"vinyl/internal/lyrics"
 )
 
 type qaViolation struct {
@@ -17,73 +20,33 @@ type qaViolation struct {
 }
 
 type blacklistedTerm struct {
-	term       string
-	suggestion string
+	Term       string `json:"term"`
+	Suggestion string `json:"suggestion"`
 }
 
-var zhHantBlacklist = []blacklistedTerm{
-	// GLOSSARY.md _Avoid_ terms
-	{"文件夾", "資料夾"},
-	{"默認", "預設"},
-	{"菜單", "選單"},
-	{"功能表", "選單"},
-	{"界面", "介面"},
-	{"內存", "記憶體"},
-	{"緩存", "快取"},
-	{"保存", "儲存"},
-	{"登錄", "登入"},
-	{"註銷", "登出 / 刪除帳號"},
-	{"退出", "登出 / 結束 / 離開"},
-	{"歌單", "播放清單"},
-	{"我喜歡的音樂", "已按讚的歌曲"},
-	{"播放隊列", "待播清單"},
-	{"佇列", "待播清單"},
-	{"播客", "Podcast"},
-	{"歌手", "藝人"},
-	{"關注", "追蹤 / 粉絲"},
-	{"循環", "重複播放"},
-	{"快捷鍵", "快速鍵"},
-	{"賬戶", "帳號"},
-	{"賬號", "帳號"},
-	{"帳戶", "帳號"},
-	{"視頻", "影片"},
-	{"音頻", "音訊"},
-	{"設備", "裝置 / 音響"},
-	// Additional Mainland / OpenCC one-to-many error terms
-	{"網絡", "網路"},
-	{"服務器", "伺服器"},
-	{"服務端", "伺服器端"},
-	{"客戶端", "使用者端"},
-	{"用戶", "使用者"},
-	{"項目", "專案"},
-	{"支持", "支援"},
-	{"崩潰", "當機"},
-	{"閃退", "當機"},
-	{"鏈接", "連結"},
-	{"郵箱", "信箱 / 電子郵件"},
-	{"磁盤", "磁碟"},
-	{"硬盤", "硬碟"},
-	{"數據庫", "資料庫"},
-	{"設置", "設定"},
-	{"刷新", "重新整理"},
-	{"幫助文檔", "說明文件"},
-	{"打印機", "印表機"},
-	{"導出", "匯出"},
-	{"導入", "匯入"},
-	{"均衡器", "等化器"},
-	{"界麵", "介面"},
-	{"髮送", "發送"},
-	{"主乾", "主幹"},
-	{"復蓋", "覆蓋"},
-	{"日歷", "日曆"},
-}
+var loadZhHantBlacklist = sync.OnceValue(func() []blacklistedTerm {
+	data, err := os.ReadFile(filepath.Join("..", "..", "tools", "zh_hant_blacklist.json"))
+	if err != nil {
+		panic(err)
+	}
+	var terms []blacklistedTerm
+	if err := json.Unmarshal(data, &terms); err != nil {
+		panic(err)
+	}
+	if len(terms) == 0 {
+		panic("zh_hant_blacklist.json is empty")
+	}
+	return terms
+})
 
 var (
 	rePrintfVerb      = regexp.MustCompile(`%(?:\[[0-9]+\])?[-+ #0]*(?:[0-9]+)?(?:\.[0-9]+)?(?:\[[0-9]+\])?[a-zA-Z]`)
 	reICUPlaceholder  = regexp.MustCompile(`\{[a-zA-Z0-9_]+\}`)
-	reURL             = regexp.MustCompile(`https?://[^\s、，。；：！？）」』]+`)
+	reURL             = regexp.MustCompile(`(?:https?|socks5?)://[^\s、，。；：！？）」』]+`)
 	reCurlyQuotes     = regexp.MustCompile(`[\x{201c}\x{201d}\x{2018}\x{2019}]`)
-	reHalfWidthPunct  = regexp.MustCompile(`[\p{Han}][,?!;:]|[,?!;:][\p{Han}]`)
+	reHan             = regexp.MustCompile(`\p{Han}`)
+	reHalfWidthParens = regexp.MustCompile(`[()]`)
+	reHalfWidthPunct  = regexp.MustCompile(`[\p{Han}][,?!;:]|[,?!;:][\p{Han}]|[a-zA-Z0-9][,?!;](?:\s|[\p{Han}]|$)|[a-zA-Z0-9]:(?:\s|$)`)
 	rePanguHanASCII   = regexp.MustCompile(`[\p{Han}][a-zA-Z0-9]|[a-zA-Z0-9][\p{Han}]`)
 	reASCIIWord       = regexp.MustCompile(`[a-zA-Z]{3,}`)
 )
@@ -139,44 +102,18 @@ func hasLoneEllipsis(target string) bool {
 	return false
 }
 
-var loadStrictSimplifiedChars = sync.OnceValue(func() map[rune]rune {
-	data, err := os.ReadFile("../lyrics/STCharacters.txt")
-	if err != nil {
-		panic(err)
-	}
-	m := make(map[rune]rune)
-	for _, rawLine := range strings.Split(string(data), "\n") {
-		line := strings.TrimRight(rawLine, "\r")
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(line, "\t")
-		if !ok {
-			continue
-		}
-		kr := []rune(k)
-		cands := strings.Fields(v)
-		if len(kr) == 1 && len(cands) > 0 && !slices.Contains(cands, k) {
-			if vr := []rune(cands[0]); len(vr) > 0 {
-				m[kr[0]] = vr[0]
-			}
-		}
-	}
-	return m
-})
-
 type simplifiedPair struct {
 	simp rune
 	trad rune
 }
 
-func validateZhHantEntry(key, source, target string) []qaViolation {
+func validateZhHantEntry(source, target string) []qaViolation {
 	var out []qaViolation
 	if strings.TrimSpace(target) == "" {
 		return []qaViolation{{rule: "EmptyTranslation", msg: "translation is empty"}}
 	}
 
-	strictSimp := loadStrictSimplifiedChars()
+	strictSimp := lyrics.StrictSimplifiedChars()
 	var simp []simplifiedPair
 	seenSimp := make(map[rune]bool)
 	for _, r := range target {
@@ -196,8 +133,8 @@ func validateZhHantEntry(key, source, target string) []qaViolation {
 	}
 
 	if strings.TrimSpace(source) == strings.TrimSpace(target) {
-		stripped := stripForTextChecks(source)
-		if (reASCIIWord.MatchString(stripped) && !strings.Contains(stripped, "_")) || len(simp) > 0 {
+		strippedSrc := stripForTextChecks(source)
+		if (reASCIIWord.MatchString(strippedSrc) && !strings.Contains(strippedSrc, "_")) || len(simp) > 0 {
 			out = append(out, qaViolation{
 				rule: "Untranslated",
 				msg:  "target equals source with untranslated text",
@@ -216,11 +153,11 @@ func validateZhHantEntry(key, source, target string) []qaViolation {
 		})
 	}
 
-	for _, item := range zhHantBlacklist {
-		if strings.Contains(target, item.term) {
+	for _, item := range loadZhHantBlacklist() {
+		if strings.Contains(target, item.Term) {
 			out = append(out, qaViolation{
 				rule: "BlacklistedTerm",
-				msg:  fmt.Sprintf("contains %q (use %q)", item.term, item.suggestion),
+				msg:  fmt.Sprintf("contains %q (use %q)", item.Term, item.Suggestion),
 			})
 		}
 	}
@@ -238,10 +175,11 @@ func validateZhHantEntry(key, source, target string) []qaViolation {
 		})
 	}
 
-	if reHalfWidthPunct.MatchString(target) {
+	stripped := stripForTextChecks(target)
+	if reHan.MatchString(stripped) && (reHalfWidthParens.MatchString(stripped) || reHalfWidthPunct.MatchString(stripped)) {
 		out = append(out, qaViolation{
 			rule: "HalfWidthPunctuation",
-			msg:  "contains half-width punctuation adjacent to Han character",
+			msg:  "contains half-width punctuation or parentheses in Chinese text",
 		})
 	}
 
@@ -252,7 +190,7 @@ func validateZhHantEntry(key, source, target string) []qaViolation {
 		})
 	}
 
-	if rePanguHanASCII.MatchString(stripForTextChecks(target)) {
+	if rePanguHanASCII.MatchString(stripped) {
 		out = append(out, qaViolation{
 			rule: "PanguSpacingMissing",
 			msg:  "missing Pangu space between Han and ASCII letter/digit",
@@ -264,19 +202,8 @@ func validateZhHantEntry(key, source, target string) []qaViolation {
 
 // The zh-Hant catalog must pass every terminology, placeholder, quote, punctuation, ellipsis, and Pangu spacing QA rule.
 func TestZhHantCatalogQA(t *testing.T) {
-	read := func(name string) map[string]string {
-		b, err := files.ReadFile(name + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var m map[string]string
-		if err := json.Unmarshal(b, &m); err != nil {
-			t.Fatal(err)
-		}
-		return m
-	}
-	source := read("zh-Hans")
-	target := read("zh-Hant")
+	source := readCatalog(t, "zh-Hans")
+	target := readCatalog(t, "zh-Hant")
 
 	for key, srcVal := range source {
 		if strings.HasPrefix(key, "@") {
@@ -287,7 +214,7 @@ func TestZhHantCatalogQA(t *testing.T) {
 			t.Errorf("missing zh-Hant key %q", key)
 			continue
 		}
-		for _, v := range validateZhHantEntry(key, srcVal, tgtVal) {
+		for _, v := range validateZhHantEntry(srcVal, tgtVal) {
 			t.Errorf("key %q (%q): [%s] %s", key, tgtVal, v.rule, v.msg)
 		}
 	}
@@ -325,14 +252,17 @@ func TestZhHantQARules(t *testing.T) {
 		{"curly-quotes", "已添加", "已加入“已按讚的歌曲”", []string{"InvalidQuotes"}},
 		{"half-width-comma", "你好，世界", "你好, 世界", []string{"HalfWidthPunctuation"}},
 		{"half-width-colon", "来源：", "來源:", []string{"HalfWidthPunctuation"}},
+		{"half-width-colon-ascii", "Connect: 请重新登录", "Connect: 請重新登入", []string{"HalfWidthPunctuation"}},
+		{"half-width-parens", "高音质 (256k)", "高音質 (256k)", []string{"HalfWidthPunctuation"}},
 		{"ascii-ellipsis", "正在加载…", "正在載入...", []string{"InvalidEllipsis"}},
 		{"lone-ellipsis", "正在加载…", "正在載入…", []string{"InvalidEllipsis"}},
+		{"triple-ellipsis", "正在加载…", "正在載入………", []string{"InvalidEllipsis"}},
 		{"pangu-missing-word", "打开 Spotify", "開啟Spotify", []string{"PanguSpacingMissing"}},
 		{"pangu-missing-num", "共 5 首", "共5首", []string{"PanguSpacingMissing"}},
 	}
 	for _, tc := range negativeCases {
 		t.Run("reject/"+tc.name, func(t *testing.T) {
-			violations := validateZhHantEntry(tc.name, tc.source, tc.target)
+			violations := validateZhHantEntry(tc.source, tc.target)
 			for _, wantRule := range tc.wantRules {
 				found := false
 				for _, v := range violations {
@@ -362,13 +292,15 @@ func TestZhHantQARules(t *testing.T) {
 		{"icu-count", "{count} 首", "{count} 首"},
 		{"compact-units", "%.1f亿", "%.1f億"},
 		{"corner-quotes-ellipsis", "正在删除…", "確定要刪除「最愛」嗎……"},
-		{"parenthesized-bitrate", "高音质 (256k)", "高音質 (256k)"},
+		{"parenthesized-bitrate", "高音质 (256k)", "高音質（256k）"},
+		{"full-width-parens-shortcut", "歌词提前 0.5 秒 ([)", "歌詞提前 0.5 秒（[）"},
+		{"full-width-colon-ascii", "Connect: 请重新登录", "Connect：請重新登入"},
 		{"identical-play", "播放", "播放"},
 		{"identical-saved", "已收藏", "已收藏"},
 	}
 	for _, tc := range positiveCases {
 		t.Run("accept/"+tc.name, func(t *testing.T) {
-			if violations := validateZhHantEntry(tc.name, tc.source, tc.target); len(violations) != 0 {
+			if violations := validateZhHantEntry(tc.source, tc.target); len(violations) != 0 {
 				t.Errorf("validateZhHantEntry(%q, %q) unexpected violations: %+v", tc.source, tc.target, violations)
 			}
 		})

@@ -49,8 +49,11 @@ func (a *app) languageChanged() {
 	if a.signin.win != nil {
 		a.signin.win.SetTitle(l10n.T("登录 Spotify"))
 	}
-	if a.notch != nil {
+	if a.notch != nil && a.notch.win != nil {
 		a.notch.win.SetTitle(appName + " · " + l10n.T("迷你播放器"))
+	}
+	if a.desk != nil && a.desk.win != nil {
+		a.desk.win.SetTitle(l10n.T("桌面歌词"))
 	}
 	a.reloadLocalizedPages()
 	if a.pl != nil {

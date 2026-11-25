@@ -19,19 +19,21 @@ func TestCatalogArguments(t *testing.T) {
 	}
 }
 
-func testCatalog(t *testing.T, lang string) {
-	read := func(name string) map[string]string {
-		b, err := files.ReadFile(name + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var messages map[string]string
-		if err := json.Unmarshal(b, &messages); err != nil {
-			t.Fatal(err)
-		}
-		return messages
+func readCatalog(t *testing.T, name string) map[string]string {
+	t.Helper()
+	b, err := files.ReadFile(name + ".json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	source, english := read("zh-Hans"), read(lang)
+	var messages map[string]string
+	if err := json.Unmarshal(b, &messages); err != nil {
+		t.Fatal(err)
+	}
+	return messages
+}
+
+func testCatalog(t *testing.T, lang string) {
+	source, english := readCatalog(t, "zh-Hans"), readCatalog(t, lang)
 	if len(source) != len(english) {
 		t.Fatalf("catalog lengths differ: %d / %d", len(source), len(english))
 	}

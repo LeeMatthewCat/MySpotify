@@ -17,6 +17,9 @@ from typing import Dict, List, Tuple
 DEFAULT_SOURCE = Path(__file__).resolve().parent.parent / "internal" / "l10n" / "zh-Hans.json"
 DEFAULT_TARGET = Path(__file__).resolve().parent.parent / "internal" / "l10n" / "zh-Hant.json"
 DEFAULT_ST_CHARACTERS = Path(__file__).resolve().parent.parent / "internal" / "lyrics" / "STCharacters.txt"
+DEFAULT_BLACKLIST = Path(__file__).resolve().parent / "zh_hant_blacklist.json"
+
+HAN_PATTERN = r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]"
 
 
 def load_strict_simplified_chars(path: Path = DEFAULT_ST_CHARACTERS) -> Dict[str, str]:
@@ -33,6 +36,15 @@ def load_strict_simplified_chars(path: Path = DEFAULT_ST_CHARACTERS) -> Dict[str
     return mapping
 
 
+def load_blacklist(path: Path = DEFAULT_BLACKLIST) -> Dict[str, str]:
+    with path.open("r", encoding="utf-8") as f:
+        entries = json.load(f)
+    blacklist = {item["term"]: item["suggestion"] for item in entries}
+    if not blacklist:
+        raise ValueError(f"Blacklist at {path} is empty")
+    return blacklist
+
+
 class L10nValidator:
     def __init__(
         self,
@@ -42,73 +54,24 @@ class L10nValidator:
         self.strict_simplified = (
             strict_simplified if strict_simplified is not None else load_strict_simplified_chars()
         )
-        self.term_blacklist = custom_blacklist or {
-            "文件夾": "資料夾",
-            "默認": "預設",
-            "菜單": "選單",
-            "功能表": "選單",
-            "網絡": "網路",
-            "界面": "介面",
-            "服務器": "伺服器",
-            "服務端": "伺服器端",
-            "客戶端": "使用者端",
-            "用戶": "使用者",
-            "登錄": "登入",
-            "註銷": "登出 / 刪除帳號",
-            "退出": "登出 / 結束 / 離開",
-            "項目": "專案",
-            "支持": "支援",
-            "崩潰": "當機",
-            "閃退": "當機",
-            "鏈接": "連結",
-            "郵箱": "信箱 / 電子郵件",
-            "視頻": "影片",
-            "音頻": "音訊",
-            "內存": "記憶體",
-            "緩存": "快取",
-            "磁盤": "磁碟",
-            "硬盤": "硬碟",
-            "數據庫": "資料庫",
-            "設置": "設定",
-            "刷新": "重新整理",
-            "幫助文檔": "說明文件",
-            "保存": "儲存",
-            "打印機": "印表機",
-            "導出": "匯出",
-            "導入": "匯入",
-            "歌單": "播放清單",
-            "我喜歡的音樂": "已按讚的歌曲",
-            "播放隊列": "待播清單",
-            "佇列": "待播清單",
-            "播客": "Podcast",
-            "歌手": "藝人",
-            "關注": "追蹤 / 粉絲",
-            "循環": "重複播放",
-            "快捷鍵": "快速鍵",
-            "賬戶": "帳號",
-            "賬號": "帳號",
-            "帳戶": "帳號",
-            "設備": "裝置 / 音響",
-            "均衡器": "等化器",
-            "界麵": "介面 (簡轉繁一對多錯誤)",
-            "髮送": "發送 (簡轉繁一對多錯誤)",
-            "主乾": "主幹 (簡轉繁一對多錯誤)",
-            "復蓋": "覆蓋 (簡轉繁一對多錯誤)",
-            "日歷": "日曆 (簡轉繁一對多錯誤)",
-        }
+        self.term_blacklist = custom_blacklist if custom_blacklist is not None else load_blacklist()
 
         self.printf_regex = re.compile(
             r"%(?:\[[0-9]+\])?[-+ #0]*(?:[0-9]+)?(?:\.[0-9]+)?(?:\[[0-9]+\])?[a-zA-Z]"
         )
         self.placeholder_regexes = [
-            self.printf_regex.pattern,         # Go / C printf 格式: %s, %d, %w, %.1f, %+.1f, %[3]s
-            r"%\([a-zA-Z0-9_]+\)[a-zA-Z]",     # Python 字典格式: %(name)s
-            r"\{\{[a-zA-Z0-9_]+\}\}",          # Vue/Mustache 格式: {{name}}
-            r"\{[a-zA-Z0-9_]+\}",              # ICU / 大括號模板: {0}, {count}, {name}
-            r"<[^>]+>",                        # HTML/XML 標籤: <b>, </a>
-            r"\[.*?\]\(.*?\)",                 # Markdown 連結結構: [text](url)
+            self.printf_regex.pattern,  # Go printf 格式: %s, %d, %w, %.1f, %+.1f, %[3]s
+            r"\{[a-zA-Z0-9_]+\}",       # ICU 佔位符: {0}, {count}, {name}
         ]
-        self.url_regex = re.compile(r"https?://[^\s、，。；：！？）」』]+")
+        self.url_regex = re.compile(r"(?:https?|socks5?)://[^\s、，。；：！？）」』]+")
+        self.han_regex = re.compile(HAN_PATTERN)
+        self.half_width_parens_regex = re.compile(r"[()]")
+        self.half_width_punct_regex = re.compile(
+            rf"{HAN_PATTERN}[,?!;:]|[,?!;:]{HAN_PATTERN}"
+            rf"|[a-zA-Z0-9][,?!;](?:\s|{HAN_PATTERN}|$)"
+            r"|[a-zA-Z0-9]:(?:\s|$)"
+        )
+        self.pangu_regex = re.compile(rf"{HAN_PATTERN}[a-zA-Z0-9]|[a-zA-Z0-9]{HAN_PATTERN}")
 
     def extract_placeholders(self, text: str) -> List[str]:
         cleaned = text.replace("%%", "")
@@ -125,7 +88,7 @@ class L10nValidator:
         cleaned = self.url_regex.sub("", cleaned)
         return cleaned
 
-    def validate_entry(self, key: str, source: str, target: str) -> List[Dict[str, str]]:
+    def validate_entry(self, source: str, target: str) -> List[Dict[str, str]]:
         issues = []
 
         if not target or not target.strip():
@@ -192,22 +155,29 @@ class L10nValidator:
                 "msg": "檢測到簡體／彎引號 “” 或 ‘’，依臺灣規範應使用角標引號「」或『』。",
             })
 
-        if re.search(r"[\u4e00-\u9fa5][,?!;:]", target) or re.search(r"[,?!;:][\u4e00-\u9fa5]", target):
+        stripped_target = self._strip_for_text_checks(target)
+        if self.han_regex.search(stripped_target) and (
+            self.half_width_parens_regex.search(stripped_target)
+            or self.half_width_punct_regex.search(stripped_target)
+        ):
             issues.append({
                 "level": "ERROR",
                 "type": "HalfWidthPunctuation",
-                "msg": "中文字元旁包含半形標點符號（, ? ! ; :），應使用全形標點。",
+                "msg": "中文字串包含半形標點符號或半形括號，應使用全形標點與（）括號。",
             })
 
-        if "..." in target or "。。。" in target or re.search(r"(?<!\u2026)\u2026(?!\u2026)", target):
+        if (
+            "..." in target
+            or "。。。" in target
+            or any(len(m.group(0)) != 2 for m in re.finditer(r"\u2026+", target))
+        ):
             issues.append({
                 "level": "ERROR",
                 "type": "InvalidEllipsis",
                 "msg": "發現非標準省略號，應改用正體中文標準雙全形省略號「……」。",
             })
 
-        pangu_text = self._strip_for_text_checks(target)
-        if re.search(r"[\u4e00-\u9fa5][a-zA-Z0-9]", pangu_text) or re.search(r"[a-zA-Z0-9][\u4e00-\u9fa5]", pangu_text):
+        if self.pangu_regex.search(stripped_target):
             issues.append({
                 "level": "ERROR",
                 "type": "PanguSpacingMissing",
@@ -224,7 +194,7 @@ class L10nValidator:
             if key not in target:
                 findings.append((key, {"level": "CRITICAL", "type": "MissingKey", "msg": "目標語系目錄遺漏此條目。"}))
                 continue
-            for issue in self.validate_entry(key, src_val, target[key]):
+            for issue in self.validate_entry(src_val, target[key]):
                 findings.append((key, issue))
 
         for key in target:

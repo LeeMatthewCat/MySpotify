@@ -2,6 +2,8 @@ package lyrics
 
 import (
 	_ "embed"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -22,8 +24,9 @@ type s2tDict struct {
 	maxLenByFirst map[rune]int
 }
 
-func parseOpenCC(table string, yield func(from, firstTo string)) {
-	for _, line := range strings.Split(table, "\n") {
+func parseOpenCC(table string, yield func(from string, candidates []string)) {
+	for _, rawLine := range strings.Split(table, "\n") {
+		line := strings.TrimRight(rawLine, "\r")
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -35,7 +38,7 @@ func parseOpenCC(table string, yield func(from, firstTo string)) {
 		if len(to) == 0 {
 			continue
 		}
-		yield(k, to[0])
+		yield(k, to)
 	}
 }
 
@@ -45,19 +48,19 @@ var loadS2T = sync.OnceValue(func() *s2tDict {
 		phrases:       make(map[string][]rune, 50000),
 		maxLenByFirst: make(map[rune]int, 16384),
 	}
-	parseOpenCC(stCharacters, func(k, firstTo string) {
+	parseOpenCC(stCharacters, func(k string, to []string) {
 		if kr := []rune(k); len(kr) == 1 {
-			if vr := []rune(firstTo); len(vr) == 1 {
+			if vr := []rune(to[0]); len(vr) == 1 {
 				d.chars[kr[0]] = vr[0]
 			}
 		}
 	})
-	parseOpenCC(stPhrases, func(k, firstTo string) {
+	parseOpenCC(stPhrases, func(k string, to []string) {
 		n := utf8.RuneCountInString(k)
 		if n < 2 {
 			return
 		}
-		d.phrases[k] = []rune(firstTo)
+		d.phrases[k] = []rune(to[0])
 		first, _ := utf8.DecodeRuneInString(k)
 		if n > d.maxLenByFirst[first] {
 			d.maxLenByFirst[first] = n
@@ -65,6 +68,25 @@ var loadS2T = sync.OnceValue(func() *s2tDict {
 	})
 	return d
 })
+
+var strictSimplifiedChars = sync.OnceValue(func() map[rune]rune {
+	m := make(map[rune]rune, 4096)
+	parseOpenCC(stCharacters, func(k string, to []string) {
+		kr := []rune(k)
+		if len(kr) == 1 && !slices.Contains(to, k) {
+			if vr := []rune(to[0]); len(vr) > 0 {
+				m[kr[0]] = vr[0]
+			}
+		}
+	})
+	return m
+})
+
+// StrictSimplifiedChars returns a copy of single-character mappings where the
+// simplified source character is not itself a valid Traditional Chinese form.
+func StrictSimplifiedChars() map[rune]rune {
+	return maps.Clone(strictSimplifiedChars())
+}
 
 // Traditional converts Simplified Chinese text to Traditional Chinese characters
 // using OpenCC phrase-level longest match (STPhrases) with single-character
