@@ -5,6 +5,11 @@ import (
 	"embed"
 
 	"github.com/egoist/mygo/i18n"
+	// MyGo's own strings, its controls', dialogs' and menus', in the
+	// app's languages that MyGo translates.
+	_ "github.com/egoist/mygo/locales/ja"
+	_ "github.com/egoist/mygo/locales/zh-Hans"
+	_ "github.com/egoist/mygo/locales/zh-Hant"
 	"golang.org/x/text/language"
 )
 
@@ -37,6 +42,7 @@ const (
 	LangZHTW = "zh-TW"
 	LangEN   = "en"
 	LangIT   = "it"
+	LangJA   = "ja"
 )
 
 // Language is also used for Spotify's localized headings.
@@ -47,6 +53,8 @@ func Language() string {
 		return LangEN
 	case "it":
 		return LangIT
+	case "ja":
+		return LangJA
 	case "zh":
 		if t, err := language.Parse(loc); err == nil {
 			if script, _ := t.Script(); script.String() == "Hant" {
