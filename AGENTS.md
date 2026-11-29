@@ -26,3 +26,22 @@ Only write a test for behaviour that can actually break. If the code under test 
 - Look at visuals instead of asserting on them. The `NM_FRAMES` tests save PNGs into that directory and skip when it isn't set. Check pixels only for coverage, such as whether a layer still covers the window.
 - Start each test with a one-sentence comment saying the behaviour it checks, in the style of the code.
 - Run `go test ./internal/...` before committing, and run a new UI test with `-count=5`. Fix or delete a flaky test; don't retry it.
+
+## Agent skills
+
+### Issue tracker
+
+本專案使用 GitHub Issues 追蹤任務與決策，預設鎖定個人 Fork 儲存庫 `LeeMatthewCat/MySpotify`。詳見 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+採用五個標準分流標籤（`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`）。詳見 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+採用單一上下文架構（專案根目錄 `GLOSSARY.md` 與 `docs/adr/`）。詳見 `docs/agents/domain.md`。
+
+### Fork 同步與 README 維護
+
+- 個人 Fork（`LeeMatthewCat/MySpotify`）的所有 `README*.md`（`README.md`、`README.zh-CN.md`、`README.zh-TW.md`、`README.ja.md`、`README.it.md`）禁止加入二進位／執行檔下載連結或 `releases/latest` 下載徽章（依 GitHub Support 規範，以避免觸發帳號風控）；同步 `upstream/main` 若遇 `README*.md` 衝突，保留移除下載連結的版本。
+- 向上游 `margbug01/MySpotify` 發 PR 時，另開乾淨分支並只挑選功能性 commits，不要包含移除 README 下載連結的 commit（`059eacd`）以及本機工作區文件（`AGENTS.md`、`GLOSSARY.md`、`docs/adr/`、`docs/agents/`）。
