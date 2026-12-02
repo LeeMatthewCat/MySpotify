@@ -36,6 +36,8 @@ const (
 	pageUser
 	pageSection
 	pageSettings
+	pageListen
+	pageStats
 )
 
 type route struct {
@@ -80,6 +82,7 @@ type app struct {
 	mine, saved                         []spotify.Playlist   // the listener's playlists: made, and saved
 	followed                            []spotify.ArtistCard // the artists the listener follows
 	next                                *route               // the page to open once the frame is built (goTo)
+	nextSearch                          string               // a search to run once the frame is built, as goTo opens a page
 	signin                              signin               // the web player's window, which signs the listener in
 	accountOpen                         bool                 // the dropdown of the account row shows
 	liked                               map[string]bool      // the songs the listener likes
@@ -138,6 +141,10 @@ type app struct {
 	loading   map[string]bool                  // what fetch loads, by key
 	loadErr   map[string]string                // why it did not, by key
 	trackList ui.ListState
+	// chosen are the songs of the list shown picked with Cmd- or
+	// Shift-click, by chosenKey; chosenFrom is the one Shift chooses from.
+	chosen     ui.Selection[string]
+	chosenFrom string
 	// Where the page and the sidebar are scrolled, kept while Now Playing
 	// covers them, unbuilt.
 	pageScroll ui.ScrollState
@@ -147,6 +154,7 @@ type app struct {
 	searched  string
 	results   []spotify.Track
 	found     []spotify.ArtistCard // the artists matching the search
+	songsOpen bool                 // the search lists all its songs, not the first few
 	searching bool
 	searchErr string
 	searchBox ui.Handle
@@ -155,6 +163,9 @@ type app struct {
 	filterBox      ui.Handle // the playlist filter's field, for focusing it
 	filterOpen     bool      // the filter shows its field, rather than its icon
 	filterHadFocus bool      // the field has had the focus since it opened
+	plSort         sortKey   // how the playlist's songs are ordered
+	plDesc         bool      // the sort runs from last to first
+	plOrder        sortCache // the order last worked out, kept while it holds
 
 	nowPlaying  bool
 	npOpen      bool      // Now Playing as it last showed: open or not
@@ -199,6 +210,12 @@ type app struct {
 	mvMoved        bool      // the pointer moved over the video since the last frame
 	mvMovedAt      time.Time // when the pointer last moved over the video
 	lyricsToast    string    // how far the lyrics over a video were moved, to show
+	undo           undoToast // a toast with an Undo button, to show
+
+	hear      hearing // the song playing, and how long it was heard, for the stats
+	playsFile string  // plays.jsonl, where the stats are kept; "" to keep none
+	statsSpan int     // the span the stats page shows, of statsSpans
+	statsOf   []stats // the stats of each span, nil till added up
 
 	settings    settings
 	proxyText   string          // the proxy as typed in the settings, till it is set
@@ -207,6 +224,7 @@ type app struct {
 	recording   string          // the action whose global shortcut the settings wait for
 	recFocused  bool            // and its button has had the focus since
 	eqDrag      eqDrag          // the band of the equalizer's curve being dragged
+	listen      listening       // the song recognition page's recording and what it found
 	hotkeyErr   map[string]bool // the actions whose shortcut the system would not take
 	cacheUsed   int64           // the bytes the cache of tracks takes, -1 until measured
 	cacheDirErr string          // why the folder chosen for it was not taken
@@ -223,6 +241,7 @@ type app struct {
 // playbackChanged follows what the player did to what plays.
 func (a *app) playbackChanged() {
 	a.notePlayed()
+	a.heardNow()
 	// The app may be killed before any timer comes due: the track playing
 	// is kept as it changes, so that a start made after finds it; the
 	// position is kept every little while instead.
@@ -467,6 +486,7 @@ func Run() error {
 		// scenes show what loads.
 		if dir, err := mygo.App.Path(mygo.PathUserData); err == nil && shotHook == nil {
 			a.homeFile = filepath.Join(dir, "home.json")
+			a.playsFile = filepath.Join(dir, "plays.jsonl")
 			a.restoreHome()
 			a.redraw()
 		}
@@ -518,6 +538,12 @@ func Run() error {
 		a.syncVolumeBeforeQuit()
 		a.settings.save()
 		a.saveSession()
+		// The song playing counts as far as it was heard.
+		if n, ok := a.hear.hear(time.Now(), nil, false); ok && a.playsFile != "" {
+			if err := writePlay(a.playsFile, n); err != nil {
+				log.Printf("plays: %v", err)
+			}
+		}
 		if a.pl != nil {
 			a.pl.CloseWeb()
 		}

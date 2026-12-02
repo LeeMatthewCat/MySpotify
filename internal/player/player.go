@@ -748,6 +748,57 @@ func (p *Player) AddToQueue(tr spotify.Track) bool {
 	return true
 }
 
+// MovedOrder is order, the play order, with the songs at the places from
+// moved to before the place to, the length of the order for its end; nil if
+// that changes nothing. The song playing, at, and those played stay where
+// they are: only what is to come moves, and none of it before the song next.
+func MovedOrder(order []int, at int, from []int, to int) []int {
+	to = max(to, at+1)
+	var moved, kept []int
+	keptBefore := 0
+	for k, v := range order {
+		if k > at && slices.Contains(from, k) {
+			moved = append(moved, v)
+			continue
+		}
+		kept = append(kept, v)
+		if k < to {
+			keptBefore++
+		}
+	}
+	if len(moved) == 0 {
+		return nil
+	}
+	moved = slices.Concat(kept[:keptBefore], moved, kept[keptBefore:])
+	if slices.Equal(moved, order) {
+		return nil
+	}
+	return moved
+}
+
+// QueueMove is a move of songs in the queue, which Spotify is asked to make
+// when it holds the queue (MoveInQueue): the places in the play order to
+// move, and the place they go before.
+type QueueMove struct {
+	From []int
+	To   int
+}
+
+// MoveInQueue moves the songs at the places from of the play order, as
+// PlayOrder lists them, to before the place to (MovedOrder), and reports
+// whether it moved any here. Played through Spotify Connect, Spotify holds
+// the queue and is asked to move them: they move as it says so, and this
+// reports none.
+func (p *Player) MoveInQueue(from []int, to int) bool {
+	order := MovedOrder(p.order, p.at, from, to)
+	if order == nil || p.control("reorder", QueueMove{from, to}) {
+		return false
+	}
+	p.order = order
+	p.sync()
+	return true
+}
+
 // shuffleOrder shuffles the order, with first first.
 func (p *Player) shuffleOrder(first int) {
 	rand.Shuffle(len(p.order), func(i, j int) { p.order[i], p.order[j] = p.order[j], p.order[i] })
