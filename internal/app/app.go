@@ -85,6 +85,7 @@ type app struct {
 	nextSearch                          string               // a search to run once the frame is built, as goTo opens a page
 	signin                              signin               // the web player's window, which signs the listener in
 	accountOpen                         bool                 // the dropdown of the account row shows
+	npSongMenuOpen                      bool                 // the Liquid Glass song menu in Now Playing shows
 	liked                               map[string]bool      // the songs the listener likes
 	liking                              map[string]*liking   // the songs liked or unliked here, by ID
 	toast                               string               // a message to show once
@@ -93,6 +94,7 @@ type app struct {
 	radioStarting                       string               // the radio asked for its first songs, or ""
 	played                              []spotify.Track      // the songs Vinyl played, the latest first
 	playedFrom                          []spotify.HomeItem   // the lists, artists and podcasts Vinyl played them from
+	searches                            []string             // the listener's searches, the latest first
 	queuedFrom                          *queued              // what the queue was played from, until it plays
 	recentLists                         []spotify.Playlist   // what the listener played in Spotify's apps
 	recentArtists                       []spotify.ArtistCard
@@ -200,6 +202,8 @@ type app struct {
 	npCoverState          coverState    // the cover of Now Playing, as it is tilted and flicked
 	sig                   playerSig
 	dockSig               string // what the Dock's menu was last set for
+	thumbSig              string // what the taskbar preview's buttons were last set for
+	thumbDark             bool   // whether the taskbar, and so its previews, is dark
 	quitting              bool
 
 	// How the music video shows (mvInCover, mvTheater, mvFullScreen), and
@@ -272,6 +276,7 @@ func (a *app) redraw() {
 	if a.win != nil {
 		a.win.Invalidate()
 		a.syncDockMenu()
+		a.syncThumbBar()
 	}
 	if a.notch != nil && a.notch.win != nil {
 		a.notch.win.Invalidate()
@@ -438,6 +443,7 @@ func Run() error {
 		a.serveScripts()
 		a.applyHotkeys()
 		a.played, a.playedFrom = loadPlayed()
+		a.searches = loadSearches()
 		a.volume = a.settings.Volume
 		a.syncLocalVolume(a.volume)
 		a.pl.SetVolume(a.volume)
