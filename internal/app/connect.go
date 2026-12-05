@@ -537,6 +537,9 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 				a.restoreLocalVolume()
 			}
 			if cluster.Active == state.client.ID && state.ref != nil {
+				if track := a.pl.Current(); track != nil && track.URI() == cluster.Player.Track.URI {
+					a.syncConnectSource(*track, cluster.Player.ContextURI)
+				}
 				a.connectQueue(state.ref.Index)
 			}
 		}
@@ -602,6 +605,10 @@ func (a *app) connectEvent(event spotify.ConnectEvent) {
 					return
 				}
 			}
+			// The command can arrive before the cluster that names its source.
+			if a.playSource.tracks == nil && (a.pl.IsRemote() || state.machine.ID != command.Machine.ID) {
+				a.playSource = playSource{}
+			}
 			state.machine = command.Machine
 			a.applyConnect(command.Ref, command.Seek)
 		case "set_volume":
@@ -639,8 +646,11 @@ func (a *app) applyConnect(ref *spotify.ConnectRef, seek *int64) {
 	state.ref, state.lost = &copyRef, false
 	wasRemote := a.isRemote()
 	state.mu.Lock()
+	cluster := state.cluster
+	if cluster.Active != state.client.ID {
+		state.cluster.Player.ContextURI = ""
+	}
 	state.cluster.Active = state.client.ID
-	ctxURI := state.cluster.Player.ContextURI
 	state.mu.Unlock()
 	position := time.Duration(-1)
 	if seek != nil {
@@ -653,7 +663,9 @@ func (a *app) applyConnect(ref *spotify.ConnectRef, seek *int64) {
 	state.applying = true
 	a.connectOptions(state.machine.Attributes.Options)
 	a.pl.ApplyConnect(track, position, ref.Paused)
-	a.syncConnectSource(track, ctxURI)
+	if a.playSource.id == "" && cluster.Active == state.client.ID && cluster.Player.Track.URI == track.URI() {
+		a.syncConnectSource(track, cluster.Player.ContextURI)
+	}
 	a.connectQueue(ref.Index)
 	state.applying = false
 	if wasRemote {
