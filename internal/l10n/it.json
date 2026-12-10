@@ -430,7 +430,7 @@
   "Qt WebEngine 通道已关闭": "Il canale Qt WebEngine è chiuso",
   "Qt WebEngine 音频后端目前仅支持已安装官方 Widevine 的 Linux amd64": "Il backend audio Qt WebEngine richiede Linux amd64 con Widevine ufficiale installato",
   "缺少 Qt WebEngine 运行时，请先运行 Linux 音频组件安装脚本": "Manca il runtime Qt WebEngine. Esegui prima lo script di installazione dei componenti audio per Linux.",
-  "缺少官方 Widevine 组件，请先安装 Google Chrome；播放时不会启动 Chrome 浏览器": "Manca il componente Widevine ufficiale. Installa prima Google Chrome; durante la riproduzione Chrome non verrà avviato.",
+  "找不到 Widevine 组件，请先安装 Google Chrome 或其他 Chromium 浏览器（Firefox 的不能用），或用 MYSPOTIFY_LINUX_CDM 指定 libwidevinecdm.so；播放时不会启动浏览器": "Widevine non trovato. Installa Google Chrome o un altro browser basato su Chromium (quello di Firefox non va bene), oppure indica libwidevinecdm.so con MYSPOTIFY_LINUX_CDM. Durante la riproduzione non si avvia alcun browser.",
   "Qt WebEngine 后端仅用于 Linux": "Il backend Qt WebEngine è disponibile solo su Linux",
   "单曲": "Singolo",
   "我喜欢的音乐": "Brani che ti piacciono",
@@ -565,5 +565,15 @@
   "这个系统暂不支持录音": "La registrazione non è ancora supportata su questo sistema",
   "Shazam 暂时繁忙，请稍后再试": "Shazam è occupato. Riprova più tardi.",
   "识别失败，请检查网络后再试": "Riconoscimento non riuscito. Controlla la connessione e riprova.",
-  "录音失败，请检查声音设备后再试": "Registrazione non riuscita. Controlla il dispositivo audio e riprova."
+  "录音失败，请检查声音设备后再试": "Registrazione non riuscita. Controlla il dispositivo audio e riprova.",
+  "关": "No",
+  "安静": "Silenzioso",
+  "正常": "Normale",
+  "响亮": "Forte",
+  "音量标准化": "Normalizza il volume",
+  "让每首歌听起来差不多响。第一次播放的歌边播边调，再播时一开始就调好": "Rende ogni brano forte più o meno quanto gli altri. Un brano ascoltato per la prima volta viene regolato mentre suona, e già dall'inizio la volta dopo.",
+  "保存为预设": "Salva come preset",
+  "给现在的曲线起个名字，以后在预设里选": "Dai un nome alla curva com'è ora, per sceglierla poi tra i preset",
+  "预设名称": "Nome del preset",
+  "删除预设": "Elimina preset"
 }

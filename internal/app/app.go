@@ -203,9 +203,11 @@ type app struct {
 	npArt                 *artwork      // the cover whose colors Now Playing shows
 	npCoverState          coverState    // the cover of Now Playing, as it is tilted and flicked
 	sig                   playerSig
-	dockSig               string // what the Dock's menu was last set for
-	thumbSig              string // what the taskbar preview's buttons were last set for
-	thumbDark             bool   // whether the taskbar, and so its previews, is dark
+	dockSig               string           // what the Dock's menu was last set for
+	traySig               string           // what the notification area's menu was last set for
+	thumbSig              string           // what the taskbar preview's buttons were last set for
+	thumbDark             bool             // whether the taskbar, and so its previews, is dark
+	progress              mygo.ProgressBar // what the taskbar button's progress was last set to
 	quitting              bool
 
 	// How the music video shows (mvInCover, mvTheater, mvFullScreen), and
@@ -227,6 +229,7 @@ type app struct {
 	proxyText   string          // the proxy as typed in the settings, till it is set
 	proxyErr    string          // why what was typed cannot be set
 	proxyTyping bool            // the proxy's field had the focus last frame
+	eqName      string          // the name typed for the equalizer's curve, to save it as a preset
 	recording   string          // the action whose global shortcut the settings wait for
 	recFocused  bool            // and its button has had the focus since
 	eqDrag      eqDrag          // the band of the equalizer's curve being dragged
@@ -242,6 +245,7 @@ type app struct {
 	sessionDue   bool   // a save of the session is due
 	sessionTrack string // the track the session was last kept of
 	homeFile     string // where what the home page shows is kept, "" to keep none
+	loud         loudness
 }
 
 // playbackChanged follows what the player did to what plays.
@@ -279,7 +283,9 @@ func (a *app) redraw() {
 		a.win.Invalidate()
 		a.syncDockMenu()
 		a.syncThumbBar()
+		a.syncProgress()
 	}
+	a.syncTrayMenu()
 	if a.notch != nil && a.notch.win != nil {
 		a.notch.win.Invalidate()
 	}
@@ -433,6 +439,8 @@ func Run() error {
 		player.SimplifyLyrics = !readsTraditional(mygo.App.PreferredLanguages())
 		a.pl = player.New(a.post)
 		a.pl.Leads = a.mvLead
+		a.loud = loadLoudness()
+		a.pl.Loudness, a.pl.HeardLoudness = a.loudnessOf, a.heardLoudness
 		a.pl.Cache = newPartCache(a.settings.CacheMB, a.settings.CacheDir)
 		a.pl.NewWeb = func() (*player.Web, error) {
 			web, err := player.NewWeb()
@@ -452,6 +460,7 @@ func Run() error {
 		a.pl.SetRate(a.settings.PodcastRate)
 		spotify.SetHighQuality(a.settings.HighQuality)
 		a.applyEqualizer()
+		a.applyNormalize()
 		if crossfadeHere {
 			a.pl.SetCrossfade(a.settings.Crossfade)
 		}
@@ -500,6 +509,7 @@ func Run() error {
 		}
 		a.win.OnFocus(func() { a.refreshMine(time.Now()) })
 		a.scheduleMine()
+		a.tickProgress()
 		a.upd = myGoUpdates(a.post)
 		a.setMenu()
 		mygo.App.OnLocaleChanged(func(string) { a.languageChanged() })
